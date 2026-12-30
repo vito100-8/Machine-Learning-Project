@@ -59,6 +59,3 @@ map_job_description_to_coarser_level <- function(df, code_map) {
   df
 }
 
-# 4.) Create the subgroups that will be used to report performance
-## Minimum : employees, other workers, retired, without a job
-
