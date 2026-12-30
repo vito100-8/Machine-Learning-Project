@@ -99,5 +99,5 @@ for (col in job_cols) {
 
 # 5.) Save final datasets
 
-saveRDS(baseline_learn_df, file.path(here(project_dir$data, "baseline_learn_df.rds")))
-saveRDS(enriched_learn_df, file.path(here(project_dir$data, "enriched_learn_df.rds")))
+saveRDS(baseline_learn_df, file.path(project_dir$data, "baseline_learn_df.rds"))
+saveRDS(enriched_learn_df, file.path(project_dir$data, "enriched_learn_df.rds"))
