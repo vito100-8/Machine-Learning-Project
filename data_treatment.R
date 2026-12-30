@@ -1,5 +1,11 @@
-source("libraries.R")
+# Data loading and cleaning ----------------------------------------------------
+# 
+# Joining learn / test datasets
+# Treating outside resampling missing values
+# Sanity check
+#
 
+source("libraries.R")
 rm(list = ls())  
 
 # define a seed for tractability
@@ -13,55 +19,56 @@ project_dir$output  <- here(project_dir$root, "output")
 
 lapply(project_dir, function(i) dir.create(i, recursive = T, showWarnings = F))
 
-#loading full dataset and treating missing values
+# ---------------------------------------------------------------------------
 
-files <- list.files("./data", pattern = "^learn_.*\\.csv$", full.names = TRUE)
-data_list <- lapply(files, read.csv, na.strings = c("", "NA"))
-names(data_list) <- tools::file_path_sans_ext(basename(files))
+# 1.) Loading full dataset and treating missing values
 
-data_list$learn_dataset_retired_jobs <- data_list$learn_dataset_retired_jobs |>
+learn_files <- list.files("./data", pattern = "^learn_.*\\.csv$", full.names = TRUE)
+learn_data_list <- lapply(files, read.csv, na.strings = c("", "NA"))
+names(learn_data_list) <- tools::file_path_sans_ext(basename(files))
+
+# We do not coalesce the same columns of the job and the retired_job dataset => add prefix instead
+## eg retired persons last salary 
+learn_data_list$learn_dataset_retired_jobs <- learn_data_list$learn_dataset_retired_jobs |>
   rename_with(~ paste0("retired_", .x), .cols = -person_id)
 
 
-#Here the aim is to distinguish between two types : 
-#   - Logical ones : eg a student does not have a job -> "Non applicable"
-#   - Random ones :  eg a worker with no wage indicated -> interpolation
+# 2.) Treating missing values
 
+# Distinguish :
+##  - Logical ones : eg a student does not have a job -> "Non applicable"
+##  - Random ones :  eg a worker with no wage indicated -> imputation depending on the model
 
+## "random" missing values will be treated inside the resampling loop
+## "logical" missing values are treated externally : 
+### Numeric ones take -1 value (so that they will not be interpolated)
+### Categorical take "Non Applicable" value
 
-# random missing values -> will be treated during pre-processing inside resampling loop
-# Stay NAat this stage
+baseline_learn_df <- learn_data_list$learn_dataset ### for future performance comparison
+enriched_learn_df <- learn_data_list$learn_dataset
+other_learn_files <- setdiff(names(learn_data_list), "learn_dataset")
 
-
-
-# Non applicable type of missing variables, 
-# numeric ones take -1 value (so that they will not be interpolated)
-# Categorical take "non applicable" value
-
-full_data <- data_list$learn_dataset
-other_files <- setdiff(names(data_list), "learn_dataset")
-
-for (file in other_files) {
-  new_data <- data_list[[file]]
-  full_data <- left_join(full_data, new_data, by = "person_id")
+for (file in other_learn_files) {
+  new <- learn_data_list[[file]]
+  enriched_learn_df <- left_join(enriched_learn_df, new, by = "person_id")
   
   # absent is TRUE for people who are not in this file
-  absent <- !(full_data$person_id %in% new_data$person_id)
+  absent <- !(enriched_learn_df$person_id %in% new$person_id)
   
-  for (var in setdiff(names(new_data), "person_id")) {
-    if (is.numeric(full_data[[var]])) {
-      full_data[absent, var] <- -1
+  for (var in setdiff(names(new), "person_id")) {
+    if (is.numeric(enriched_learn_df[[var]])) {
+      enriched_learn_df[absent, var] <- -1
     } else {
-      full_data[absent, var] <- "Non Applicable"
+      enriched_learn_df[absent, var] <- "Non Applicable"
     }
   }
   
   # 1 = person is in the file, 0 = not applicable
-  full_data[[paste0("in_", file)]] <- as.numeric(!absent)
+  enriched_learn_df[[paste0("in_", file)]] <- as.numeric(!absent)
 }
 
-# generating more general subgroups 
-full_data <- full_data |>
+# Create the subgroups that will be used to report performance 
+enriched_learn_df <- enriched_learn_df |>
   mutate(status = case_when(
     activity_type == "ta_1_1" ~ "employed",
     activity_type == "ta_1_2" ~ "unemployed",
@@ -71,6 +78,26 @@ full_data <- full_data |>
     TRUE ~ "unknown"
   ))
 
+# 3.) Coalesce retired and employed identical columns together
+## 0 overlap checked !
+## salary missing from retired dataset => previous "logical" NA treatment
 
-#summarize subgroup sizes
-table(full_data$status)
+job_cols <- setdiff(names(learn_data_list$learn_dataset_job), "person_id")
+
+for (col in job_cols) {
+  retired_col <- paste0("retired_", col)
+  if (retired_col %in% names(enriched_learn_df)) {
+    use_retired <- enriched_learn_df$in_learn_dataset_job == 0 &
+      enriched_learn_df$in_learn_dataset_retired_jobs == 1
+    enriched_learn_df[[col]][use_retired] <- enriched_learn_df[[retired_col]][use_retired]
+    enriched_learn_df[[retired_col]] <- NULL
+  }
+}
+
+# 4.) Sanity checks => later
+
+
+# 5.) Save final datasets
+
+saveRDS(baseline_learn_df, file.path(here(project_dir$data, "baseline_learn_df.rds")))
+saveRDS(enriched_learn_df, file.path(here(project_dir$data, "enriched_learn_df.rds")))
