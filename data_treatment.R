@@ -2,13 +2,16 @@ source("libraries.R")
 
 rm(list = ls())  
 
+# define a seed for tractability
+seed_used <- 1005L
+
 # create files with relative paths
-project_dir <- normalizePath(".")
-data_dir    <- file.path(project_dir, "data")    
-output_dir   <- file.path(project_dir, "output")  
+project_dir <- list()
+project_dir$root    <- here()
+project_dir$data    <- here(project_dir$root, "data")    
+project_dir$output  <- here(project_dir$root, "output")  
 
-if (!dir.exists(project_dir)) dir.create(project_dir, recursive = TRUE)
-
+lapply(project_dir, function(i) dir.create(i, recursive = T, showWarnings = F))
 
 #loading full dataset and treating missing values
 
