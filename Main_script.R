@@ -1,0 +1,1 @@
+if (!is.factor(train[[target]])) train[[target]] <- factor(train[[target]])
