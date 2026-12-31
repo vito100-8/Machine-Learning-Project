@@ -1,6 +1,3 @@
-source("libraries.R")
-
-
 ###################################
 # Inside each methods : 
   
@@ -63,14 +60,11 @@ tune_rf <- function(wf, folds, metrics, method = c("grid", "bayesian"), size) {
 
 # RF model
 fit_rf <- function(train, target, folds, method = c("grid", "bayesian"),
-                   size = 30, seed = seed_used) {
+                   size = 30, metrics, main_metric, seed = seed_used) {
   
   stopifnot(is.factor(train[[target]]))
   set.seed(seed)
   
-  #CHOOSING METRICS
-  metrics <- metric_set(roc_auc, mn_log_loss, accuracy)
-  main_metric <- "roc_auc"
    
   # model's spec
   spec <- rand_forest(trees = tune(), min_n = tune(), mtry = tune()) |>
@@ -155,15 +149,12 @@ tune_xgb <- function(wf, folds, metrics, method= c("grid","bayesian"), size) {
 
 # XGB model 
 fit_xgb <- function(train, target, folds, method = c("grid", "bayesian"),
-                    size = 30, seed = seed_used) {
+                    size = 30, metrics, main_metric,
+                    seed = seed_used) {
   
   stopifnot(is.factor(train[[target]])) # check target is a factor
   set.seed(seed)
   
-  # Metrics computed
-  metrics <- metric_set(roc_auc, accuracy, mn_log_loss)
-  #Metrics determining the best model
-  main_metric <- "roc_auc"
   
   # Model characteristics  
   spec <- boost_tree(trees = tune(),
@@ -244,14 +235,12 @@ tune_lgbm <- function(wf, folds, metrics, method = c("grid", "bayesian"), size) 
 
 #  LightGBM model
 fit_lgbm <- function(train, target, folds, method = c("grid", "bayesian"),
-                     size = 30, seed = seed_used) {
+                     size = 30, metrics, main_metric,
+                     seed = seed_used) {
   
   stopifnot(is.factor(train[[target]])) # check target is a factor
   set.seed(seed)
-  
-  metrics <- metric_set(roc_auc, accuracy, mn_log_loss)
-  main_metric <- "roc_auc"
-  
+
   
   spec <- boost_tree(trees = tune(), 
                      tree_depth = tune(), 
@@ -271,14 +260,14 @@ fit_lgbm <- function(train, target, folds, method = c("grid", "bayesian"),
   
   # refit the best configuration on the whole learning set (?)
   final <- finalize_workflow(lgbm_wf, best) |> 
-    dplyr::fit(train)
+    fit(train)
   
   #output
   list(
     model       = final,
     best_params = best,
     cv_metrics  = collect_metrics(tuned) |> 
-      filter(.config == best$.config),
+      dplyr::filter(.config == best$.config),
     tuning      = tuned
   )
 }
