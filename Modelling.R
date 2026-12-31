@@ -155,7 +155,7 @@ fit_xgb <- function(train, target, folds, method = c("grid", "bayesian"),
   set.seed(seed)
   
   # Metrics computed
-  metrics <- metric_set(mn_log_loss, roc_auc, accuracy)
+  metrics <- metric_set(roc_auc, accuracy, mn_log_loss)
   #Metrics determining the best model
   main_metric <- "roc_auc"
   
@@ -243,8 +243,9 @@ fit_lgbm <- function(train, target, folds, method = c("grid", "bayesian"),
   stopifnot(is.factor(train[[target]])) # check target is a factor
   set.seed(seed)
   
-  metrics <- metric_set(mn_log_loss, roc_auc, accuracy)
+  metrics <- metric_set(roc_auc, accuracy, mn_log_loss)
   main_metric <- "roc_auc"
+  
   
   spec <- boost_tree(trees = tune(), 
                      tree_depth = tune(), 
@@ -258,6 +259,7 @@ fit_lgbm <- function(train, target, folds, method = c("grid", "bayesian"),
     add_recipe(preprocessing_lgbm(train, target)) |>
     add_model(spec)
   
+  # tune hyperparams and then finding best model
   tuned <- tune_lgbm(lgbm_wf, folds, metrics, method, size)
   best  <- select_best(tuned, metric = main_metric)
   
@@ -265,6 +267,7 @@ fit_lgbm <- function(train, target, folds, method = c("grid", "bayesian"),
   final <- finalize_workflow(lgbm_wf, best) |> 
     fit(train)
   
+  #output
   list(
     model       = final,
     best_params = best,
