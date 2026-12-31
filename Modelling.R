@@ -16,6 +16,8 @@ source("libraries.R")
 
 # NO EARLY STOPPING
 
+# DO NOT FORGET TO REMOVE STATUS COLUMN FROM TRAIN DATA BEFORE FITTING
+
 #----------------------------------------------------------
 # Functions for Random Forest
 #----------------------------------------------------------
@@ -26,13 +28,71 @@ preprocessing_rf <- function(train, target, id = "person_id") {
     update_role(all_of(id), new_role = "id") |>               # define id as an identifier (not a var)
     step_string2factor(all_nominal_predictors()) |>         # string vars into factor
     step_novel(all_nominal_predictors()) |>                   # for groups unseen in training
+    step_other(all_nominal_predictors(), threshold = 0.01) |>   # grouping rare groups 
     step_unknown(all_nominal_predictors()) |>                  # random NA -> "unknown"
-    step_other(all_nominal_predictors(), threshold = 0.05) |>   # grouping rare groups 
-    step_indicate_na() |> ### flag numeric NAs
-    step_impute_median() ### impute numeric NAs
+    step_impute_median(all_numeric_predictors()) ### impute numeric NAs
+}
+
+# Tuning
+
+tune_rf <- function(wf, folds, metrics, method = c("grid", "bayesian"), size = 20) {
+  method <- match.arg(method)
+  
+  params <- extract_parameter_set_dials(wf) |>
+    update(
+      trees = trees(c(300L, 1500L)),
+      min_n = min_n(c(1L, 40L))
+    )
+  
+  if (method == "grid") {
+    tune_grid(wf,
+              resamples = folds,
+              grid = size,
+              param_info = params,
+              metrics = metrics)
+  } else {
+    tune_bayes(wf,
+               resamples = folds,
+               initial = 10,
+               iter = size,
+               param_info = params,
+               metrics = metrics,
+               control = control_bayes(no_improve = 8, save_pred = TRUE))
+  }
 }
 
 
+# RF model
+fit_rf <- function(train, target, folds, method = c("grid", "bayesian"),
+                   size = 30, seed = seed_used) {
+  
+  stopifnot(is.factor(train[[target]]))
+  set.seed(seed)
+  
+  metrics <- metric_set(roc_auc, mn_log_loss, accuracy)
+  main_metric <- "roc_auc"
+  
+  spec <- rand_forest(trees = tune(), min_n = tune(), mtry = tune()) |>
+    set_engine("ranger", importance = "permutation") |>
+    set_mode("classification")
+  
+  rf_wf <- workflow() |>
+    add_recipe(preprocessing_rf(train, target)) |>
+    add_model(spec)
+  
+  tuned <- tune_rf(rf_wf, folds, metrics, method, size)
+  best  <- select_best(tuned, metric = main_metric)
+  
+  final <- finalize_workflow(rf_wf, best) |>
+    fit(train)
+  
+  list(
+    model       = final,
+    best_params = best,
+    cv_metrics  = collect_metrics(tuned) |> filter(.config == best$.config),
+    tuning      = tuned
+  )
+}
 
 #----------------------------------------------------------
 # Functions for XGBoost
@@ -46,12 +106,11 @@ preprocessing_xgb <- function(train, target, id = "person_id") {
     update_role(all_of(id), new_role = "id") |>               # define id as an identifier (not a var)
     step_string2factor(all_nominal_predictors()) |>         # string vars into factor
     step_novel(all_nominal_predictors()) |>                   # for groups unseen in training
-    step_unknown(all_nominal_predictors()) |>                  # random NA -> "unknown"
     step_other(all_nominal_predictors(), threshold = 0.01) |>   # grouping rare groups 
+    step_unknown(all_nominal_predictors()) |>                  # random NA -> "unknown"
     step_dummy(all_nominal_predictors(), one_hot = TRUE)       #dummy for categorical values
 
 }
-
 
 
 # Tuning  
@@ -84,7 +143,7 @@ tune_xgb <- function(wf, folds, metrics, method= c("grid","bayesian"), size = 20
                iter = size,
                param_info = params,
                metrics = metrics,
-               control = control_bayes(no_improve = 8)) #stop before iter if no progress made
+               control = control_bayes(no_improve = 8, save_pred = TRUE)) #stop before iter if no progress made
   }
 }
 
@@ -93,12 +152,12 @@ fit_xgb <- function(train, target, folds, method = c("grid", "bayesian"),
                     size = 30, seed = seed_used) {
   
   stopifnot(is.factor(train[[target]])) # check target is a factor
-  set.seed(seed_used)
+  set.seed(seed)
   
   # Metrics computed
   metrics <- metric_set(mn_log_loss, roc_auc, accuracy)
   #Metrics determining the best model
-  main_metric <- "roc_auc" ##### A CHANGER SI BESOIN
+  main_metric <- "roc_auc"
   
   # Model characteristics  
   spec <- boost_tree(trees = tune(),
@@ -147,7 +206,6 @@ preprocessing_lgbm <- function(train, target, id = "person_id") {
     step_string2factor(all_nominal_predictors()) |>         # string vars into factor
     step_novel(all_nominal_predictors()) |>                   # for groups unseen in training
     step_other(all_nominal_predictors(), threshold = 0.01)    # grouping rare groups                 
-
 }
 
 # Tuning: grid (number or data frame) or Bayesian optimisation
@@ -174,7 +232,7 @@ tune_lgbm <- function(wf, folds, metrics, method = c("grid", "bayesian"), size =
                iter = size,
                param_info = params, 
                metrics = metrics,
-               control = control_bayes(no_improve = 8))
+               control = control_bayes(no_improve = 8, save_pred = TRUE))
   }
 }
 
@@ -183,7 +241,7 @@ fit_lgbm <- function(train, target, folds, method = c("grid", "bayesian"),
                      size = 30, seed = seed_used) {
   
   stopifnot(is.factor(train[[target]])) # check target is a factor
-  set.seed(seed_used)
+  set.seed(seed)
   
   metrics <- metric_set(mn_log_loss, roc_auc, accuracy)
   main_metric <- "roc_auc"
