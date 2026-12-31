@@ -1,16 +1,14 @@
 rm(list = ls())  
 source("libraries.R")
 
-############################ CURRENT VERSIONS : NO FEATURE ENGENEERING INSIDE THE FUNCTION
 
 ###################################
 # Inside each methods : 
   
-#   - Preprocessing : Kfold cross validation
+#   - Preprocessing : data treatment, adjustements...
 #   - Tuning : simple grid or bayesian
-#   - Optimization algorithm-dependant
-#   - Find best hyperparameters
-#   - Refit on whole set/ nested cv ?
+#   - Find best hyperparameters : selection of a metric
+#   - Refit on whole set (?)
 
 #----------------------------------------------------------
 # Functions for Random Forest
@@ -26,13 +24,17 @@ source("libraries.R")
 
 ## Using recipe()
 preprocessing_xgb <- function(train, target, id = "person_id") {
-  recipe(reformulate(".", response = target), data = train) |>
-    update_role(any_of(id), new_role = "id") |>
-    step_dummy(all_nominal_predictors(), one_hot = TRUE) |>   #dummy for categorical values
+  recipe(reformulate(".", response = target), data = train) |># target LHS, all other vars are RHS
+    update_role(all_of(id), new_role = "id") |>               # define id as an identifier (not a var)
+    step_string2factor(all_nominal_predictors()) |>         # string vars into factor
     step_unknown(all_nominal_predictors()) |>                  # random NA -> "unknown"
-    step_indicate_na(all_numeric_predictors()) |>               # flag random numeric NA
-    step_novel(all_nominal_predictors())                      # levels unseen in training
+    step_other(all_nominal_predictors(), threshold = 0.05) |>   # grouping rare groups 
+    step_novel(all_nominal_predictors()) |>                   # for groups unseen in training
+    step_dummy(all_nominal_predictors(), one_hot = TRUE)       #dummy for categorical values
+
 }
+
+
 
 # Tuning  
 
@@ -67,10 +69,8 @@ tune_xgb <- function(wf, folds, metrics, method= c("grid","bayesian"), size = 20
 }
 
 # XGB model 
-fit_xgb <- function(train, test, target, v = 5,
-                    method = "grid", size = 20, seed = seed_used) {
+fit_xgb <- function(train, target, folds, method = c("grid", "bayesian"), size = 20) {
 
-  
   train[[target]] <- factor(train[[target]])
   
   # Metrics computed
@@ -78,13 +78,12 @@ fit_xgb <- function(train, test, target, v = 5,
   #Metrics determining the best model
   main_metric <- "roc_auc" ##### A CHANGER SI BESOIN
   
-  # Model characteristics
+  # Model characteristics  ################## NO EARLY STOPPING
   spec <- boost_tree(trees = 2000, # nrounds, middle of standard range
-                     stop_iter = 35, # same
                      tree_depth = tune(),
                      learn_rate = tune(),
                      min_n = tune(), 
-                     sample_size = tune
+                     sample_size = tune()
                      ) |>
     set_engine("xgboost") |>
     set_mode("classification")
@@ -101,27 +100,27 @@ fit_xgb <- function(train, test, target, v = 5,
   # refit the best model on the whole learning set
   final <- finalize_workflow(xgb_wf, best) |> 
     fit(train) ### A VOIR SI ON GARDE
-  
-  #build the predictions for the test set
-  pred <- bind_cols(
-    predict(final, new_data = test, type = "class"),
-    predict(final, new_data = test, type = "prob"), # confidence of the model
-    test
-  )
-  
+
   # output
   list(
     model       = final,
     best_params = best,
     cv_metrics  = collect_metrics(tuned) |> 
       filter(.config == best$.config), # metrics (on CV set) for the best model selected
-    predictions = pred,
     tuning      = tuned
   )
 }
 
 
-
 #-------------------------------------------------------
 # Functions for Light GBM
 #-------------------------------------------------------
+
+## Using recipe()
+preprocessing_lgbm <- function(train, target, id = "person_id") {
+  recipe(reformulate(".", response = target), data = train) |>
+    step_string2factor(all_nominal_predictors()) |>         # string vars into factor
+    step_novel(all_nominal_predictors()) |>                   # for groups unseen in training
+    step_other(all_nominal_predictors(), threshold = 0.05)    # grouping rare groups                 
+
+}
