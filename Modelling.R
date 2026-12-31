@@ -10,6 +10,10 @@ source("libraries.R")
 #   - Find best hyperparameters : selection of a metric
 #   - Refit on whole set (?)
 
+# Idea of workflow : 
+# Recipe just retained and then applied at the fold level during tuning
+# So no fold leakage
+
 #----------------------------------------------------------
 # Functions for Random Forest
 #----------------------------------------------------------
