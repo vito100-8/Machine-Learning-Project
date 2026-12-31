@@ -2,9 +2,6 @@
 #
 # All data transformation below is independent from the target variable and from
 # fitting on each fold during training.
-
-library(dplyr)
-
 # ---------------------------------------------------------------------------
 
 # 0.) Load cleaned dataset + create geographical/admin dataset

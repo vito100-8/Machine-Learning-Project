@@ -5,12 +5,6 @@
 # Sanity check
 #
 
-source("libraries.R")
-rm(list = ls())  
-
-# define a seed for tractability
-seed_used <- 1005L
-
 # create files with relative paths
 project_dir <- list()
 project_dir$root    <- here()
