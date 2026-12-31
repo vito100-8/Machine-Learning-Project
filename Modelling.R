@@ -1,4 +1,3 @@
-rm(list = ls())  
 source("libraries.R")
 
 
@@ -35,7 +34,7 @@ preprocessing_rf <- function(train, target, id = "person_id") {
 
 # Tuning
 
-tune_rf <- function(wf, folds, metrics, method = c("grid", "bayesian"), size = 20) {
+tune_rf <- function(wf, folds, metrics, method = c("grid", "bayesian"), size) {
   method <- match.arg(method)
   
   params <- extract_parameter_set_dials(wf) |>
@@ -69,27 +68,34 @@ fit_rf <- function(train, target, folds, method = c("grid", "bayesian"),
   stopifnot(is.factor(train[[target]]))
   set.seed(seed)
   
+  #CHOOSING METRICS
   metrics <- metric_set(roc_auc, mn_log_loss, accuracy)
   main_metric <- "roc_auc"
-  
+   
+  # model's spec
   spec <- rand_forest(trees = tune(), min_n = tune(), mtry = tune()) |>
     set_engine("ranger", importance = "permutation") |>
     set_mode("classification")
   
+  #define workflow : preprocessing and model specifications
   rf_wf <- workflow() |>
     add_recipe(preprocessing_rf(train, target)) |>
     add_model(spec)
   
+  #tune the model and compute the best one 
   tuned <- tune_rf(rf_wf, folds, metrics, method, size)
   best  <- select_best(tuned, metric = main_metric)
   
+  #refit the model on the whole training set (?)
   final <- finalize_workflow(rf_wf, best) |>
     fit(train)
   
+  #output
   list(
     model       = final,
     best_params = best,
-    cv_metrics  = collect_metrics(tuned) |> filter(.config == best$.config),
+    cv_metrics  = collect_metrics(tuned) |>
+      dplyr::filter(.config == best$.config),
     tuning      = tuned
   )
 }
@@ -117,7 +123,7 @@ preprocessing_xgb <- function(train, target, id = "person_id") {
 
 ## Input : workflow, folds, metrics wanted, tuning method, size of grid/nb of bayesian iteration
 
-tune_xgb <- function(wf, folds, metrics, method= c("grid","bayesian"), size = 20) {
+tune_xgb <- function(wf, folds, metrics, method= c("grid","bayesian"), size) {
   method <- match.arg(method)
   
   #building the grid, using standard range
@@ -187,7 +193,7 @@ fit_xgb <- function(train, target, folds, method = c("grid", "bayesian"),
     model       = final,
     best_params = best,
     cv_metrics  = collect_metrics(tuned) |> 
-      filter(.config == best$.config), # metrics (on CV set) for the best model selected
+      dplyr::filter(.config == best$.config), # metrics (on CV set) for the best model selected
     tuning      = tuned
   )
 }
@@ -209,7 +215,7 @@ preprocessing_lgbm <- function(train, target, id = "person_id") {
 }
 
 # Tuning: grid (number or data frame) or Bayesian optimisation
-tune_lgbm <- function(wf, folds, metrics, method = c("grid", "bayesian"), size = 30) {
+tune_lgbm <- function(wf, folds, metrics, method = c("grid", "bayesian"), size) {
   method <- match.arg(method)
   
   params <- extract_parameter_set_dials(wf) |>
@@ -265,7 +271,7 @@ fit_lgbm <- function(train, target, folds, method = c("grid", "bayesian"),
   
   # refit the best configuration on the whole learning set (?)
   final <- finalize_workflow(lgbm_wf, best) |> 
-    fit(train)
+    dplyr::fit(train)
   
   #output
   list(
