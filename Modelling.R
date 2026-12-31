@@ -20,6 +20,18 @@ source("libraries.R")
 # Functions for Random Forest
 #----------------------------------------------------------
 
+## Using recipe()
+preprocessing_rf <- function(train, target, id = "person_id") {
+  recipe(reformulate(".", response = target), data = train) |># target LHS, all other vars are RHS
+    update_role(all_of(id), new_role = "id") |>               # define id as an identifier (not a var)
+    step_string2factor(all_nominal_predictors()) |>         # string vars into factor
+    step_novel(all_nominal_predictors()) |>                   # for groups unseen in training
+    step_unknown(all_nominal_predictors()) |>                  # random NA -> "unknown"
+    step_other(all_nominal_predictors(), threshold = 0.05) |>   # grouping rare groups 
+    step_indicate_na() |> ### flag numeric NAs
+    step_impute_median() ### impute numeric NAs
+}
+
 
 
 #----------------------------------------------------------
