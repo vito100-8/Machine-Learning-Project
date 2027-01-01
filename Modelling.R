@@ -26,7 +26,7 @@ preprocessing_rf <- function(train, target, id = "person_id") {
     step_novel(all_nominal_predictors()) |>                   # for groups unseen in training
     step_other(all_nominal_predictors(), threshold = 0.01) |>   # grouping rare groups 
     step_unknown(all_nominal_predictors()) |>                  # random NA -> "unknown"
-    step_impute_median(working_hours,                    # linear regression to compute missing working hours
+    step_impute_linear(working_hours,                    # linear regression to compute missing working hours
                        # avoiding taking -1 values in the computation (only variable with missing values in both dataset)
                        impute_with = imp_vars(in_learn_dataset_job, in_learn_dataset_retired_jobs)) |>
     step_impute_median(all_numeric_predictors())            # safety but should numerical imputation should not apply to any vars
