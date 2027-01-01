@@ -34,8 +34,8 @@ v_fold       <- 5
 metrics <- metric_set(roc_auc, mn_log_loss, accuracy)
 main_metric <- "roc_auc"
 
-#load df used for training, removing redundant status variable
-train <- readRDS(here(project_dir$data, "enriched_learn_df.rds")) |>
+#load df used for training (output of pre_processing.R), removing redundant status variable
+train <- readRDS(here(project_dir$data, "features_learn_df.rds")) |>
   select(-any_of("status"))
 
 #------------------------------------------------
