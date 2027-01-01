@@ -32,8 +32,11 @@ redundant_geo_cols <- c(
   "city_population", ### replaced by log
   "latitude", "longitude", ### already have Lambert X/Y
   "Nom de la commune",
-  "Nom du département",
   "Nom de la région",
+  "Nom du département", ### A JUSTIFIER D'ENLEVER TOUS LES DEPARTEMENTS 
+  "job_department",
+  "retired_former_department",
+  "department",
   "insee_code"
 )
 
@@ -69,5 +72,15 @@ enriched_learn_df <- enriched_learn_df |>
   select(-any_of("job_description"))
 
 # 4.) Save dataset
-saveRDS(enriched_learn_df, file.path(project_dir$data, "enriched_learn_df.csv"))
+
+enriched_learn_df <- enriched_learn_df |>
+  mutate(
+    across(where(is.character), as.factor),
+    target = factor(target, levels = c("C", "F")),
+    region = as.factor(region),
+    across(where(is.logical), as.integer),
+    across(starts_with("in_learn_dataset_"), as.integer)
+  )
+
+saveRDS(enriched_learn_df, file.path(project_dir$data, "enriched_learn_df.rds"))
 

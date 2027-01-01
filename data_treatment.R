@@ -2,8 +2,8 @@
 # 
 # Joining learn / test datasets
 # Treating outside resampling missing values
-# Sanity check
 #
+# ------------------------------------------------------------------------------
 
 # create files with relative paths
 project_dir <- list()
@@ -12,8 +12,6 @@ project_dir$data    <- here(project_dir$root, "data")
 project_dir$output  <- here(project_dir$root, "output")  
 
 lapply(project_dir, function(i) dir.create(i, recursive = T, showWarnings = F))
-
-# ---------------------------------------------------------------------------
 
 # 1.) Loading full dataset and treating missing values
 
@@ -87,9 +85,6 @@ for (col in job_cols) {
     enriched_learn_df[[retired_col]] <- NULL
   }
 }
-
-# 4.) Sanity checks => later
-
 
 # 5.) Save final datasets
 
