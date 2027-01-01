@@ -27,11 +27,11 @@ tune_select_and_fit <- function(wf, train, target, folds, ranges,
                        size = 30, metrics, main_metric){
   method <- match.arg(method)
   
-  params <- extract_parameter_set_dials(wf) |>
-  params <- do.call(update(), c(list(params), ranges))
+  params <- extract_parameter_set_dials(wf) 
+  params <- do.call(update, c(list(params), ranges))
   
   if (method == "grid") {
-    tune_grid(wf,
+    tuned <- tune_grid(wf,
               resamples = folds,
               grid = size,
               param_info = params,
@@ -53,7 +53,7 @@ tune_select_and_fit <- function(wf, train, target, folds, ranges,
   best  <- select_by_one_std_err(tuned, trees, metric = main_metric)
   
   #refit the best model on the whole training set (?)
-  final <- finalize_workflow(rf_wf, best) |>
+  final <- finalize_workflow(wf, best) |>
     fit(train)
   
   #output
@@ -136,7 +136,7 @@ fit_rf <- function(train, target, folds, method = c("grid", "bayesian"),
     add_model(spec)
   
   
-  tune_and_fit(wf, train, target, folds, ranges_rf, method, size, metrics, main_metric)
+  tune_select_and_fit(rf_wf, train, target, folds, ranges_rf, method, size, metrics, main_metric)
 }
   
 
@@ -182,7 +182,7 @@ fit_xgb <- function(train, target, folds, method = c("grid", "bayesian"),
     add_recipe(preprocessing_xgb(train, target)) |>
     add_model(spec)
   
-  tune_and_fit(wf, train, target, folds, ranges_xgb, method, size, metrics, main_metric)
+  tune_select_and_fit(xgb_wf, train, target, folds, ranges_xgb, method, size, metrics, main_metric)
 }
 
 
@@ -222,5 +222,5 @@ fit_lgbm <- function(train, target, folds, method = c("grid", "bayesian"),
     add_recipe(preprocessing_lgbm(train, target)) |>
     add_model(spec)
   
-  tune_and_fit(wf, train, target, folds, ranges_lgbm, method, size, metrics, main_metric)
+  tune_select_and_fit(lgbm_wf, train, target, folds, ranges_lgbm, method, size, metrics, main_metric)
 }
