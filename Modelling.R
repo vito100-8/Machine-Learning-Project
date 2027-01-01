@@ -26,7 +26,9 @@ preprocessing_rf <- function(train, target, id = "person_id") {
     step_novel(all_nominal_predictors()) |>                   # for groups unseen in training
     step_other(all_nominal_predictors(), threshold = 0.01) |>   # grouping rare groups 
     step_unknown(all_nominal_predictors()) |>                  # random NA -> "unknown"
-    step_impute_median(all_numeric_predictors()) ### impute numeric NAs
+    step_impute_median(working_hours,                    # prevent from taking the -1 in median's computation
+                       impute_with = imp_vars(in_learn_dataset_job, in_learn_dataset_retired_jobs)) |>
+    step_impute_median(all_numeric_predictors())            # impute numeric NAs for other variables (if needed)
 }
 
 # Tuning
@@ -68,7 +70,9 @@ fit_rf <- function(train, target, folds, method = c("grid", "bayesian"),
    
   # model's spec
   spec <- rand_forest(trees = tune(), min_n = tune(), mtry = tune()) |>
-    set_engine("ranger", importance = "permutation") |>
+    set_engine("ranger", 
+               importance = "permutation"
+               ) |>
     set_mode("classification")
   
   #define workflow : preprocessing and model specifications
