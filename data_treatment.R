@@ -16,8 +16,8 @@ lapply(project_dir, function(i) dir.create(i, recursive = T, showWarnings = F))
 # 1.) Loading full dataset and treating missing values
 
 learn_files <- list.files("./data", pattern = "^learn_.*\\.csv$", full.names = TRUE)
-learn_data_list <- lapply(files, read.csv, na.strings = c("", "NA"))
-names(learn_data_list) <- tools::file_path_sans_ext(basename(files))
+learn_data_list <- lapply(learn_files, read.csv, na.strings = c("", "NA"))
+names(learn_data_list) <- tools::file_path_sans_ext(basename(learn_files))
 
 # We do not coalesce the same columns of the job and the retired_job dataset => add prefix instead
 ## eg retired persons last salary 
@@ -85,6 +85,25 @@ for (col in job_cols) {
     enriched_learn_df[[retired_col]] <- NULL
   }
 }
+
+## Correct value according to job situation
+## retired + (no former status or last job missing) -> NA (to be imputed)
+## retired + self-employed -> "Non applicable"
+## retired + else -> real value
+retired       <- enriched_learn_df$activity_type == "ta_2_1"
+no_last_job   <- enriched_learn_df$in_learn_dataset_retired_jobs == 0
+no_former     <- enriched_learn_df$in_learn_dataset_retired_former == 0
+was_employee  <- startsWith(enriched_learn_df$former_employment_type, "ce_1")
+
+unknown_former <- retired & no_former
+unknown_job    <- retired & no_last_job & (no_former | was_employee)
+
+job_cat_cols    <- setdiff(c(job_cols, "retired_former_department"),
+                           c("salary", "working_hours"))
+former_cat_cols <- c("former_occupation_42", "former_employment_type")
+
+enriched_learn_df[unknown_job, job_cat_cols]       <- NA
+enriched_learn_df[unknown_former, former_cat_cols] <- NA
 
 # 5.) Save final datasets
 
