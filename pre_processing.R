@@ -31,14 +31,13 @@ if ("city_population" %in% names(enriched_learn_df)) enriched_learn_df$log_city_
 redundant_geo_cols <- c(
   "city_population", ### replaced by log
   "latitude", "longitude", ### already have Lambert X/Y
-  "Nom de la commune",
-  "Nom du département",
-  "Nom de la région",
   "insee_code"
 )
 
 enriched_learn_df <- enriched_learn_df |>
-  select(-any_of(redundant_geo_cols))
+  select(-any_of(redundant_geo_cols),
+         -starts_with("Nom d")) |> ### names of city, department, region (no accents here : they fail in some locales)
+  mutate(region = as.character(region)) ### a code, not a quantity
 
 # 2.) Reduce cardinality in sport category
 ## Already low proportion of people being in a club, to much noise added if we keep 92 categories
@@ -69,5 +68,6 @@ enriched_learn_df <- enriched_learn_df |>
   select(-any_of("job_description"))
 
 # 4.) Save dataset
-saveRDS(enriched_learn_df, file.path(project_dir$data, "enriched_learn_df.csv"))
+## Different name from the input file, so that this script can be run twice
+saveRDS(enriched_learn_df, file.path(project_dir$data, "features_learn_df.rds"))
 
