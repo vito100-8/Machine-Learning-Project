@@ -44,7 +44,7 @@ train <- readRDS(here(project_dir$data, "enriched_learn_df.rds")) |>
 
 set.seed(seed_used)
 
-#target variable as factor
+# check if target variable is a factor
 if (!is.factor(train$target)) train$target <- factor(train$target)
 
 #V fold CV
