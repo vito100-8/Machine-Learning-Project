@@ -32,7 +32,7 @@ v_fold       <- 5
 
 #CHOOSING METRICS
 metrics <- metric_set(roc_auc, mn_log_loss, accuracy)
-main_metric <- "roc_auc"
+main_metric <- "accuracy"
 
 #load df used for training, removing redundant status variable
 train <- readRDS(here(project_dir$data, "enriched_learn_df.rds")) |>
@@ -114,7 +114,52 @@ message(
   " +/- ", round(rank_models$std_err[[1]], 4), ")"
 )
 
+#------------------------------------------------
+# Evaluation
+#------------------------------------------------
+#### FIRST VERSION : HERE WE EVALUATE ON OUT OF FOLD SAMPLE
+#### POTENTIALLY OPTIMISTIC BECAUSE VALUES USED TO SELECT
+#### THE HYPERPARAMETERS (TUNE)
+# ALTERNATIVE : held out fold
+
+best <- results[[best_model_name]]
+oof_pred  <- collect_predictions(best$tuning, parameters = best$best_params) ###### CHECK IF PRED STORED
+
+est_accuracy <- accuracy(oof_pred, target, .pred_class)$.estimate
+conf_mat(oof_pred, target, .pred_class)
+roc_auc(oof_pred, target, .pred_C)
+roc_curve(oof_pred, target, .pred_C) |> autoplot()
+
+# difference between folds
+oof_pred |>
+  group_by(id) |>
+  accuracy(target, .pred_class) |>
+  summarise(mean = mean(.estimate), sd = sd(.estimate))
 
 #------------------------------------------------
 # Prediction
 #------------------------------------------------
+
+# Prediction : the selected model is  refitted on the whole learning set
+final_model <- best$model
+
+test     <- readRDS(here(project_dir$data, "test_set_df.rds"))
+test_id  <- read.csv(here(project_dir$data, "test_dataset.csv"))$person_id
+
+predictions <- tibble(
+  person_id = test$person_id,
+  target    = as.character(predict(final_model, test)$.pred_class)
+)
+
+# One valid prediction for each person of the test set
+stopifnot(
+  identical(predictions$person_id, test_ids),
+  !anyDuplicated(predictions$person_id),
+  predictions$target %in% c("C", "F")
+)
+
+write_csv(predictions, here(project_dir$output, "predictions.csv"))
+writeLines(format(round(est_accuracy, 4), nsmall = 4), here(project_dir$output, "estimate.txt"))
+saveRDS(final_model, here(project_dir$output, "final_model.rds"))
+
+message("Expected accuracy on new data: ", round(evaluation$accuracy, 4))
