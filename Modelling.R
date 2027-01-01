@@ -78,7 +78,8 @@ fit_rf <- function(train, target, folds, method = c("grid", "bayesian"),
   
   #tune the model and compute the best one 
   tuned <- tune_rf(rf_wf, folds, metrics, method, size)
-  best  <- select_by_one_std_err(tuned, metric = main_metric)
+  # 1 SE rule: fewest trees within one standard error of the best score
+  best  <- select_by_one_std_err(tuned, trees, metric = main_metric)
   
   #refit the model on the whole training set (?)
   final <- finalize_workflow(rf_wf, best) |>
@@ -173,7 +174,8 @@ fit_xgb <- function(train, target, folds, method = c("grid", "bayesian"),
   
   # tune hyperparams and then finding best model
   tuned <- tune_xgb(xgb_wf, folds, metrics, method, size)
-  best  <- select_by_one_std_err(tuned, metric = main_metric)
+  # 1 SE rule: fewest trees within one standard error of the best score
+  best  <- select_by_one_std_err(tuned, trees, metric = main_metric)
   
   # refit the best model on the whole learning set
   final <- finalize_workflow(xgb_wf, best) |> 
@@ -256,7 +258,8 @@ fit_lgbm <- function(train, target, folds, method = c("grid", "bayesian"),
   
   # tune hyperparams and then finding best model
   tuned <- tune_lgbm(lgbm_wf, folds, metrics, method, size)
-  best  <- select_by_one_std_err(tuned, metric = main_metric)
+  # 1 SE rule: fewest trees within one standard error of the best score
+  best  <- select_by_one_std_err(tuned, trees, metric = main_metric)
   
   # refit the best configuration on the whole learning set (?)
   final <- finalize_workflow(lgbm_wf, best) |> 
