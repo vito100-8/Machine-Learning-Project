@@ -18,8 +18,8 @@ lapply(project_dir, function(i) dir.create(i, recursive = T, showWarnings = F))
 # 1.) Loading full dataset and treating missing values
 
 learn_files <- list.files("./data", pattern = "^learn_.*\\.csv$", full.names = TRUE)
-learn_data_list <- lapply(files, read.csv, na.strings = c("", "NA"))
-names(learn_data_list) <- tools::file_path_sans_ext(basename(files))
+learn_data_list <- lapply(learn_files, read.csv, na.strings = c("", "NA"))
+names(learn_data_list) <- tools::file_path_sans_ext(basename(learn_files))
 
 # We do not coalesce the same columns of the job and the retired_job dataset => add prefix instead
 ## eg retired persons last salary 
@@ -87,6 +87,9 @@ for (col in job_cols) {
     enriched_learn_df[[retired_col]] <- NULL
   }
 }
+
+## XGBoost does not accept logical columns => 0/1
+enriched_learn_df$is_student <- as.integer(enriched_learn_df$is_student)
 
 # 4.) Sanity checks => later
 
