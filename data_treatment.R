@@ -88,7 +88,26 @@ for (col in job_cols) {
   }
 }
 
-## XGBoost does not accept logical columns => 0/1
+## Correct value according to job situation
+## retired + (no former status or last job missing) -> NA (to be imputed)
+## retired + self-employed -> "Non applicable"
+## retired + else -> real value
+retired       <- enriched_learn_df$activity_type == "ta_2_1"
+no_last_job   <- enriched_learn_df$in_learn_dataset_retired_jobs == 0
+no_former     <- enriched_learn_df$in_learn_dataset_retired_former == 0
+was_employee  <- startsWith(enriched_learn_df$former_employment_type, "ce_1")
+
+unknown_former <- retired & no_former
+unknown_job    <- retired & no_last_job & (no_former | was_employee)
+
+job_cat_cols    <- setdiff(c(job_cols, "retired_former_department"),
+                           c("salary", "working_hours"))
+former_cat_cols <- c("former_occupation_42", "former_employment_type")
+
+enriched_learn_df[unknown_job, job_cat_cols]       <- NA
+enriched_learn_df[unknown_former, former_cat_cols] <- NA
+
+## Transforming into dummy for XGBoost
 enriched_learn_df$is_student <- as.integer(enriched_learn_df$is_student)
 
 # 4.) Sanity checks => later
