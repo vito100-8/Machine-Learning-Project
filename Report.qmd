@@ -1,0 +1,117 @@
+---
+title: title: "Machine Learning Project - Report"
+author: 
+  - Inès Bézie
+  - Victor Chabrol
+format:
+  pdf:
+    number-sections: true
+    toc: false
+execute:
+  echo: false
+  warning: false
+  message: false
+editor: visual
+---
+
+# Introduction
+ 
+<!-- TODO :
+     what could `target` represent? financial security/insecurity? mental health?
+     -> cf. descriptive stats of target vs. salary/retirement_pay (annexe),
+        and vs. activity status (main report) -->
+ 
+The objective of our project is to build a machine learning model capable of predicting `target`, an individual characteristic related to various socio-economic determinants of French individuals.
+ 
+# Data & Methodology
+ 
+## External data
+ 
+We have not added additional data beyond what was provided, and that for the following reasons: we have no information on the way `person_id` was defined, so it would have been difficult to add new data without that variable that would enrich the dataset; as our final enriched dataset contained 31 predictive variables and both the learning and test sample size being quite high, we found our predictive performance would not be particularly damaged by not adding new data.
+ 
+## Data used per model
+ 
+We started out by putting together all datasets provided: Main, Job-related, Retirement-related and Club-related datasets. As Job (currently working) and Retirement (formerly working) datasets shared 9 identical column names, which, after the joins, would have produced 9 pairs of half-empty columns, we coalesced the two datasets without any loss of information. We added additional geographical and administrative information. We kept a baseline dataset that consists of only the Main one for eventual comparison between performances on both datasets.
+ 
+## Handling of missing / non-existent information
+ 
+We distinguished between structural missing values (i.e. non-existing person for a given variable) and genuine missing values (i.e. non-reported value for an existing person). In the first case, we need to show the model that a value does not exist for that person (an information), which is different from noise coming from standard missingness. We impute sentinel levels ("Non Applicable" for categorical variables, "-1" for numeric variables) to make this distinction visible to the model.
+ 
+Every case of "genuinely" missing values comes entirely from the secondary tables (Job-related, Retirement-related and Club-related datasets); their distribution is given below.
+ 
+![Distribution of genuinely missing values by variable, secondary tables only](output/01_missing_values.png){#fig-missingness}
+
+These missing values were treated according to the given model and inside the resampling loop (see Preprocessing section).
+ 
+## Preprocessing & feature engineering
+ 
+We conducted two types of preprocessing throughout the project.
+ 
+Firstly, we identified the feature engineering that (1) was not related to the target variable and (2) would not be affected by the later chosen resampling method (e.g. V-fold cross-validation), which therefore could be done outside the resampling loop. Our main objective was to reduce cardinality in our data:
+ 
+- geographical information: population in log, remove population in levels after transformation, remove all columns with just region/commune names, etc.
+
+![Effect of the geographical cardinality-reduction steps](output/02_city_population_log.png){#fig-geo-cardinality}
+ 
+- collapsing fine-grained categorical variables into larger ones (job, club)
+- special case: rare-frequency grouping — not target-dependent, but fold-dependent, therefore inside the resampling loop.
+ 
+![Share of rare modalities (below 1%) in the learning set, by variable](output/05_rare_grouping_1pct.png){#fig-rare-modalities}
+
+Completely target- and fold-dependent preprocessing steps were executed inside the resampling loop and adjusted according to the model family used:
+ 
+- **Random Forest** (main model): NAs imputed via statistical methods (median), except for missing working hours (linear regression).
+- **XGBoost**: categorical variables forced to dummy encoding; dummy NAs become "missing".
+- **LightGBM**: both categorical and numeric NAs handled directly inside the algorithm.
+ 
+## Models tested & meta-parameter tuning
+ 
+<!-- TODO: justify grid search vs. Bayesian tuning, and why RF is the reference
+     while the other two need justifying, before writing this section -->
+ 
+Three models were tested: Random Forest, XGBoost and LightGBM — the first is the reference, the other two need to be justified.
+ 
+## Resampling method
+ 
+<!-- TODO : justify V = 5 and grid/iteration size = 30 -->
+ 
+V-fold cross-validation.
+ 
+# Expected performance on new data
+ 
+<!-- TODO:  "The expected accuracy of our final model on new data is ...", + how the estimate was obtained (CV resampling, etc.) -->
+ 
+# Assessment of the final model's predictions
+ 
+<!-- TODO: predictions used and reliability, accuracy + variability,
+     confusion matrix + per-class recall, ROC curve + AUC, subgroup
+     performance (employees / other workers / retired / no job), variable
+     importance (commented), and largest-error analysis. -->
+ 
+{{< pagebreak >}}
+ 
+# Appendix {.unnumbered}
+ 
+<!-- Input additionnal Desc Stats -->
+ 
+## Contribution statement
+ 
+- **Inès**: data treatment, pre-processing, descriptive statistics, Random Forest.
+- **Victor**: boosting, evaluation, resampling and prediction.
+ 
+## Use of AI tools
+ 
+AI tools used: Claude Pro (main), Gemini Plus — Helium.
+ 
+Used for: coding help, mainly for enhancing output for descriptive statistics, increasing code efficiency (e.g. loops, functional forms), and searching/understanding packages, functions and arguments. No verification was performed by the AI (Claude Pro does not execute R).
+ 
+Representative prompts:
+ 
+> For graphical representation:
+> "I have a dataframe structured the following way: [xxx in columns, yyy in rows, etc.]
+> Write me a code to plot side by side 1. the share of status values 2. the share of target values within status groups.
+> Write me a code to plot the proportion of missing values (by type) across variables."
+ 
+> For code enhancement:
+> "Here is the following code aimed to [...]
+> Simplify the code writing and/or make it generalizable to other [list of arguments in the function: model type, fold, dataset, ...]"

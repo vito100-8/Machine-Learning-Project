@@ -5,12 +5,12 @@
 #
 # ------------------------------------------------------------------------------
 
-enriched_learn_df <- readRDS(here(project_dir$data, "enriched_learn_df.rds"))
+learn_set_df <- readRDS(here(project_dir$data, "learn_set_df.rds"))
 
 # 1). Missing values: logical vs. genuine NAs
 
-miss_tbl <- lapply(names(enriched_learn_df), function(col) {
-  x <- enriched_learn_df[[col]]
+miss_tbl <- lapply(names(learn_set_df), function(col) {
+  x <- learn_set_df[[col]]
   n_na <- sum(is.na(x))
   n_logical <- if (is.numeric(x)) {
     sum(!is.na(x) & x == -1)
@@ -32,12 +32,12 @@ miss_tbl <- lapply(names(enriched_learn_df), function(col) {
 
 
 # Stacked horizontal bar chart (shares of the 25,024 rows)
-miss_tbl |>
+p_missing <- miss_tbl |>
   mutate(variable = factor(variable, levels = rev(variable))) |>
   pivot_longer(c(observed, genuine_na, logical_absence),
                names_to = "status", values_to = "n") |>
   mutate(
-    pct    = n / nrow(enriched_learn_df),
+    pct    = n / nrow(learn_set_df),
     status = recode(status,
                     observed        = "Observed",
                     genuine_na      = "Genuine NA",
@@ -60,7 +60,7 @@ miss_tbl |>
 
 skewness <- function(x) mean(((x - mean(x)) / sd(x))^3, na.rm = TRUE)
 
-pop_long <- enriched_learn_df |>
+pop_long <- learn_set_df |>
   transmute(
     `Raw population`        = round(expm1(log_city_population)),
     `Log population` = log_city_population
@@ -85,7 +85,7 @@ pop_lines <- pop_stats |>
   select(scale, mean, median) |>
   pivot_longer(c(mean, median), names_to = "stat", values_to = "x")
 
-ggplot(pop_long, aes(x = value)) +
+p_pop <- ggplot(pop_long, aes(x = value)) +
   geom_histogram(bins = 45, fill = "#2b6cb0", colour = "white") +
   geom_vline(data = pop_lines, aes(xintercept = x, linetype = stat, colour = stat),
              linewidth = 0.9) +
@@ -99,20 +99,20 @@ ggplot(pop_long, aes(x = value)) +
 
 # For modeling, put step_other() inside your workflow so it runs per CV fold.
 
-rec_rare <- recipe(target ~ ., data = enriched_learn_df) |>
+rec_rare <- recipe(target ~ ., data = learn_set_df) |>
   update_role(person_id, new_role = "id") |>
   step_other(all_nominal_predictors(), threshold = 0.01) |>
   prep()
 
 df_rare <- bake(rec_rare, new_data = NULL)
 
-cat_cols <- enriched_learn_df |>
+cat_cols <- learn_set_df |>
   select(-person_id, -target, -status) |>
   select(where(~ is.character(.) || is.factor(.))) |>
   names()
 
 rare_tbl <- lapply(cat_cols, function(col) {
-  n_before <- n_distinct(enriched_learn_df[[col]], na.rm = TRUE)
+  n_before <- n_distinct(learn_set_df[[col]], na.rm = TRUE)
   n_after  <- n_distinct(df_rare[[col]], na.rm = TRUE)
   tibble(
     variable  = col,
@@ -127,7 +127,7 @@ rare_tbl <- lapply(cat_cols, function(col) {
 
 print(rare_tbl)
 
-rare_tbl |>
+p_rare <- rare_tbl |>
   mutate(variable = factor(variable, levels = rev(variable))) |>
   pivot_longer(c(before, after), names_to = "stage", values_to = "n_levels") |>
   mutate(stage = factor(stage, levels = c("before", "after"),
@@ -140,9 +140,9 @@ rare_tbl |>
        x = NULL, y = "Distinct non-NA levels", fill = NULL) +
   theme_minimal()
 
-# 5. Target variable (C vs. F) by evaluation subgroup (status)
+# 4). Target variable (C vs. F) by evaluation subgroup (status)
 
-status_tbl <- enriched_learn_df |>
+status_tbl <- learn_set_df |>
   count(status, target) |>
   group_by(status) |>
   mutate(
@@ -150,7 +150,7 @@ status_tbl <- enriched_learn_df |>
     pct   = n / total
   ) |>
   ungroup() |>
-  mutate(pct_dataset = total / nrow(enriched_learn_df))
+  mutate(pct_dataset = total / nrow(learn_set_df))
 
 # Compact summary table (1 row per subgroup)
 status_summary <- status_tbl |>
@@ -174,7 +174,7 @@ lvl_order <- status_summary |>
   pull(lbl)
 
 panel_levels <- c("Count (individuals)", "Share within subgroup")
-overall_c    <- mean(enriched_learn_df$target == "C")
+overall_c    <- mean(learn_set_df$target == "C")
 
 combined_df <- bind_rows(
   status_tbl |> transmute(
@@ -200,7 +200,7 @@ ref_df <- tibble(
   x     = overall_c
 )
 
-ggplot(combined_df, aes(x = value, y = status_lbl, fill = target)) +
+p_status <- ggplot(combined_df, aes(x = value, y = status_lbl, fill = target)) +
   geom_col(width = 0.62, position = position_stack(reverse = TRUE)) +
   geom_text(
     data = filter(combined_df, panel == panel_levels[2]),
@@ -239,15 +239,15 @@ ggplot(combined_df, aes(x = value, y = status_lbl, fill = target)) +
   theme_minimal() +
   theme(legend.position = "top")
 
-# 6. Target variable (C vs. F) by salary and retirement_pay
+# 5). Target variable (C vs. F) by salary and retirement_pay
 
 inc_long <- bind_rows(
-  enriched_learn_df |> filter(salary != -1) |>
+  learn_set_df |> filter(salary != -1) |>
     transmute(
       variable = paste0("Salary (Current Employees, n = ", scales::comma(n()), ")"),
       value = salary, target
     ),
-  enriched_learn_df |> filter(retirement_pay != -1) |>
+  learn_set_df |> filter(retirement_pay != -1) |>
     transmute(
       variable = paste0("Retirement Pay (Retired, n = ", scales::comma(n()), ")"),
       value = retirement_pay, target
@@ -255,7 +255,7 @@ inc_long <- bind_rows(
 ) |>
   mutate(variable = factor(variable, levels = unique(variable)))
 
-ggplot(inc_long, aes(x = target, y = value, fill = target)) +
+p_income <- ggplot(inc_long, aes(x = target, y = value, fill = target)) +
   geom_boxplot(width = 0.48, alpha = 0.92, outlier.alpha = 0.25, outlier.size = 1) +
   stat_summary(fun = mean, geom = "point", shape = 23, size = 2.6,
                fill = "#1a202c", colour = "white") +
@@ -269,3 +269,11 @@ ggplot(inc_long, aes(x = target, y = value, fill = target)) +
   ) +
   theme_minimal() +
   theme(legend.position = "none")
+
+# 6). Save outputs
+
+ggsave(file.path(project_dir$output, "01_missing_values.png"),         plot = p_missing, width = 9.0,  height = 6.0, dpi = 300, bg = "white")
+ggsave(file.path(project_dir$output, "02_city_population_log.png"),    plot = p_pop,     width = 10.0, height = 4.5, dpi = 300, bg = "white")
+ggsave(file.path(project_dir$output, "05_rare_grouping_1pct.png"),     plot = p_rare,    width = 9.0,  height = 6.5, dpi = 300, bg = "white")
+ggsave(file.path(project_dir$output, "06_target_by_status.png"),       plot = p_status,  width = 10.5, height = 4.8, dpi = 300, bg = "white")
+ggsave(file.path(project_dir$output, "07_target_salary_pension.png"),  plot = p_income,  width = 9.5,  height = 4.8, dpi = 300, bg = "white")
